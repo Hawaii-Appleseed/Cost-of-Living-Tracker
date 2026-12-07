@@ -1,0 +1,11 @@
+{
+  "_how": "Optional. When AAA blocks the updater, open https://gasprices.aaa.com/?state=HI in a normal browser and copy the Regular column: 'Current Avg.', 'Month Ago Avg.' and 'Year Ago Avg.' for the state table and for Honolulu, Kahului (Maui), Hilo (Hawaii) and Lihue (Kauai). Set date to the day you read them (YYYY-MM-DD). The monthly update uses these if they are newer than DBEDT's latest monthly average and at most 45 days old; leave date empty to use DBEDT. mid_grade, premium and diesel are optional.",
+  "date": "",
+  "prices": {
+    "State":    { "regular": null, "month_ago_regular": null, "year_ago_regular": null, "mid_grade": null, "premium": null, "diesel": null },
+    "Honolulu": { "regular": null, "month_ago_regular": null, "year_ago_regular": null, "mid_grade": null, "premium": null, "diesel": null },
+    "Maui":     { "regular": null, "month_ago_regular": null, "year_ago_regular": null, "mid_grade": null, "premium": null, "diesel": null },
+    "Hawaii":   { "regular": null, "month_ago_regular": null, "year_ago_regular": null, "mid_grade": null, "premium": null, "diesel": null },
+    "Kauai":    { "regular": null, "month_ago_regular": null, "year_ago_regular": null, "mid_grade": null, "premium": null, "diesel": null }
+  }
+}

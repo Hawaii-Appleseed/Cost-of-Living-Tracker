@@ -18,7 +18,7 @@ fresh ACS vintage drops, this is the file to read before touching numbers.
 | All-items CPI (headline chip) | BLS Urban Hawaii | `CUURS49FSA0` | bimonthly (odd months) | `bls-cpi-updater.py` |
 | Shelter / food / gasoline / transport CPI | BLS Urban Hawaii | `CUURS49FSAH` (bimonthly), `CUURS49FSAF11` (monthly), `CUURS49FSETB01` (monthly), `CUURS49FSAT` (bimonthly) | mixed — see below | `bls-cpi-updater.py` |
 | Thrifty Food Plan | USDA CNPP | Alaska-Hawaii monthly report | monthly | `tfp-updater.py` |
-| Gas prices | DBEDT Monthly Energy Data (monthly averages of AAA Hawaii daily prices; AAA page tried first, now behind a bot challenge) | state + Honolulu, Wailuku, Hilo, Lihue | monthly | `gas-price-updater.py` |
+| Gas prices | DBEDT Monthly Energy Data (monthly averages of AAA Hawaii daily prices; AAA page tried first, now behind a bot challenge; a hand-entered AAA reading in `data/gas_manual.json` wins when newer) | state + Honolulu, Wailuku, Hilo, Lihue | monthly | `gas-price-updater.py` |
 | Grocery basket | In-house scrape, CPI-adjusted | `pipelines/grocery/` | ad-hoc + monthly CPI roll | `grocery-price-updater.py` |
 | Typical-household FAH spending (side-stat) | BLS CE PUMD interview survey | Honolulu PSU `S49A`–`S49D`, FINLWT21-weighted, 5y pool | annual, target October | `pipelines/grocery/scripts/refresh_ce_pumd.py` |
 

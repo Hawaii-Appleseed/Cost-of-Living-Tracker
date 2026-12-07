@@ -3538,7 +3538,7 @@
     <div class="metrics-container" style="margin-top:22px;">
       <div class="metrics-container-title" id="goods-gas-title">Gas &middot; {{county}}</div>
       <div class="housing-pair-grid" id="goods-gas-pair-grid" style="grid-template-columns:1fr;"></div>
-      <div class="affordability-note">Gas is the <span class="gloss" data-gloss="AAA">AAA</span> Hawaiʻi regular unleaded average for the latest month DBEDT has published.</div>
+      <div class="affordability-note">Gas is the <span class="gloss" data-gloss="AAA">AAA</span> Hawaiʻi regular unleaded average: DBEDT’s latest monthly average, or a newer reading of AAA’s page when we have one.</div>
     </div>
 
     <div class="card" style="margin-top:22px;">
@@ -4259,7 +4259,7 @@ function renderGoodsPane() {
       <div class="mcard-v2 mcard-v2--gas">
         <div class="mcard-v2-header">
           <span class="mcard-v2-title">Gas &middot; regular <span class="gloss" data-gloss="gasSource" tabindex="0" role="button" aria-label="About this figure" style="font-size:16px;font-weight:400;opacity:0.6;cursor:pointer;">ⓘ</span></span>
-          <span class="mcard-v2-date" id="goods-gas-date">${formatMonth(gas.asOf)}</span>
+          <span class="mcard-v2-date" id="goods-gas-date">${formatMonth(String(gas.asOf).slice(0, 7))}</span>
         </div>
         <div class="mcard-v2-price">$${gas.regular.toFixed(2)}</div>
         <div class="mcard-v2-idx-row">
@@ -4698,7 +4698,7 @@ const GLOSSARY = {
     href:   "https://www.clevelandfed.org/publications/working-paper/2023/wp-2238r-disentangling-rent-index-differences" },
   gasSource: {
     term: "Regular unleaded gas price",
-    def:  "County-level monthly average price for regular unleaded gasoline: AAA Hawaiʻi's daily prices, averaged by DBEDT (Honolulu, Wailuku, Hilo and Līhuʻe). Not adjusted for brand or station type. MoM and YoY changes are dollar differences, not percentages.",
+    def:  "County-level monthly average price for regular unleaded gasoline: AAA Hawaiʻi's daily prices, averaged by DBEDT (Honolulu, Wailuku, Hilo and Līhuʻe), or a newer reading of AAA’s own page when we have one. Not adjusted for brand or station type. MoM and YoY changes are dollar differences, not percentages.",
     source: "DBEDT Monthly Energy Data (from AAA Hawaiʻi)",
     href:   "https://dbedt.hawaii.gov/economic/energy-trends-2/" },
   groceryMonthly: {

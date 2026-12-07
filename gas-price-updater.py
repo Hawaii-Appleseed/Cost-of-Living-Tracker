@@ -16,6 +16,12 @@ with Hawaiʻi gas prices, from one of two sources:
    State, Oʻahu (Honolulu), Maui (Wailuku), Hawaiʻi (Hilo), Kauaʻi (Līhuʻe).
    Published about four weeks after the month ends. asOf is then "YYYY-MM".
 
+Manual override: data/gas_manual.json. When AAA blocks scripts, someone can
+read AAA's page in a normal browser and type the numbers in. A filled-in file
+dated within the last MANUAL_MAX_AGE_DAYS days, and newer than DBEDT's latest
+month, wins over DBEDT; otherwise it is ignored (with a note in the log). An
+empty "date" means "not in use". asOf is then the reading's date.
+
 Also appends a snapshot row to data/gas_prices_history.csv for time-series tracking.
 
 Data pulled per county (regular grade only per user request):
@@ -36,6 +42,7 @@ Run:
 from __future__ import annotations
 
 import csv
+import json
 import re
 import sys
 from datetime import date, datetime, timezone
@@ -52,6 +59,9 @@ from ha_common.js_lit import js_lit as _js_lit  # noqa: E402
 from ha_common.sanity import GAS_BOUNDS, scan_record  # noqa: E402
 SOURCE_URL   = "https://gasprices.aaa.com/?state=HI"
 DBEDT_PAGE   = "https://dbedt.hawaii.gov/economic/energy-trends-2/"
+MANUAL_JSON  = PROJECT_ROOT / "data" / "gas_manual.json"
+MANUAL_MAX_AGE_DAYS = 45
+AREAS = ("State", "Honolulu", "Maui", "Hawaii", "Kauai")
 HISTORY_CSV  = PROJECT_ROOT / "data" / "gas_prices_history.csv"
 
 DEFAULT_FILES = [
@@ -303,6 +313,76 @@ def fetch_dbedt() -> tuple[dict, str, str]:
 
 
 # ------------------------------------------------------------------
+# Manual override (numbers read off AAA's page by a person)
+# ------------------------------------------------------------------
+def _num(v):
+    if v is None or v == "":
+        return None
+    return float(str(v).replace("$", "").strip())
+
+
+def load_manual(path: Path = MANUAL_JSON, today: date | None = None) -> tuple[dict, str] | None:
+    """Return (data, "YYYY-MM-DD") from the override file, or None when it is
+    not in use, too old, or incomplete (the reason is printed)."""
+    if not path.exists():
+        return None
+    j = json.loads(path.read_text())
+    when = (j.get("date") or "").strip()
+    if not when:
+        return None
+    today = today or date.today()
+    try:
+        read_on = date.fromisoformat(when)
+    except ValueError:
+        print(f"  manual override ignored: date {when!r} is not YYYY-MM-DD")
+        return None
+    age = (today - read_on).days
+    if age < 0 or age > MANUAL_MAX_AGE_DAYS:
+        print(f"  manual override ignored: dated {when}, {age} days old (limit {MANUAL_MAX_AGE_DAYS})")
+        return None
+    prices = j.get("prices") or {}
+    data: dict = {}
+    missing: list[str] = []
+    for area in AREAS:
+        rec = prices.get(area) or {}
+        try:
+            cur, mo, yr = (_num(rec.get(k)) for k in ("regular", "month_ago_regular", "year_ago_regular"))
+            extra = {g: _num(rec.get(g)) for g in ("mid_grade", "premium", "diesel")}
+        except ValueError:
+            missing.append(f"{area} (not a number)")
+            continue
+        if cur is None or mo is None or yr is None:
+            missing.append(area)
+            continue
+        current = {"regular": cur, **extra}
+        data[area] = {
+            **current,
+            "mom_change": round(cur - mo, 3),
+            "yoy_change": round(cur - yr, 3),
+            "all_grades": {"current": current, "month_ago": {"regular": mo}, "year_ago": {"regular": yr}},
+        }
+    if missing:
+        print(f"  manual override ignored: regular, month_ago_regular and year_ago_regular "
+              f"are needed for every area; missing for {', '.join(missing)}")
+        return None
+    return data, when
+
+
+def choose_fallback(manual: tuple[dict, str] | None,
+                    dbedt: tuple[dict, str, str] | None) -> tuple[dict, str, str] | None:
+    """Pick between the manual reading and DBEDT: the newer one wins.
+
+    A manual reading in the same month as DBEDT's latest average or later
+    counts as newer (a day's price vs an older monthly average)."""
+    if manual and (not dbedt or manual[1][:7] >= dbedt[1]):
+        data, when = manual
+        return data, when, f"manual: {SOURCE_URL} read {when}"
+    if dbedt:
+        return dbedt
+    return None
+
+
+# ------------------------------------------------------------------
 # History CSV
 # ------------------------------------------------------------------
 def append_history(data: dict, fetched_at: str, source_url: str = SOURCE_URL) -> None:
@@ -377,12 +457,20 @@ def main() -> int:
     except Exception as exc:
         print(f"  AAA unavailable ({exc}); falling back to DBEDT monthly averages.")
     if not data:
+        dbedt = None
         try:
-            data, as_of, source_url = fetch_dbedt()
-            print(f"  DBEDT Monthly Energy Data, {as_of}: {source_url}")
+            dbedt = fetch_dbedt()
+            print(f"  DBEDT Monthly Energy Data, {dbedt[1]}: {dbedt[2]}")
         except Exception as exc:
-            print(f"  ERROR fetching DBEDT gas prices: {exc}", file=sys.stderr)
+            print(f"  DBEDT unavailable: {exc}", file=sys.stderr)
+        manual = load_manual()
+        chosen = choose_fallback(manual, dbedt)
+        if not chosen:
+            print("  ERROR: no gas source worked (AAA blocked, DBEDT failed, no usable manual reading)",
+                  file=sys.stderr)
             return 1
+        data, as_of, source_url = chosen
+        print(f"  using: {source_url}")
 
     if not data:
         print("  ERROR: no price data extracted — page structure may have changed.", file=sys.stderr)

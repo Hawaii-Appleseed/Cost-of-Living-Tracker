@@ -73,3 +73,52 @@ def test_finds_workbook_link_in_dated_folder():
     assert gas.find_dbedt_xlsx_url(html).endswith("/files/2026/11/Monthly_Energy_Data.xlsx")
     assert gas.find_dbedt_xlsx_url('<a href="/economic/files/2026/12/Monthly_Energy_Data.xlsx">') \
         == "https://dbedt.hawaii.gov/economic/files/2026/12/Monthly_Energy_Data.xlsx"
+
+
+# ---- manual override (data/gas_manual.json) --------------------------------
+import json  # noqa: E402
+from datetime import date  # noqa: E402
+
+AREAS = ("State", "Honolulu", "Maui", "Hawaii", "Kauai")
+
+
+def _manual(tmp_path, when, prices=None):
+    prices = prices if prices is not None else {
+        a: {"regular": 5.50, "month_ago_regular": 5.40, "year_ago_regular": "$4.60"} for a in AREAS}
+    p = tmp_path / "gas_manual.json"
+    p.write_text(json.dumps({"date": when, "prices": prices}))
+    return p
+
+
+def test_empty_date_means_not_in_use(tmp_path):
+    assert gas.load_manual(_manual(tmp_path, ""), today=date(2026, 12, 7)) is None
+
+
+def test_reading_gives_changes_from_aaa_columns(tmp_path):
+    data, when = gas.load_manual(_manual(tmp_path, "2026-12-05"), today=date(2026, 12, 7))
+    assert when == "2026-12-05"
+    assert data["Kauai"]["regular"] == 5.50
+    assert data["Kauai"]["mom_change"] == pytest.approx(0.10)
+    assert data["Kauai"]["yoy_change"] == pytest.approx(0.90)
+
+
+def test_old_or_incomplete_readings_are_ignored(tmp_path, capsys):
+    assert gas.load_manual(_manual(tmp_path, "2026-09-01"), today=date(2026, 12, 7)) is None
+    partial = {a: {"regular": 5.5, "month_ago_regular": 5.4, "year_ago_regular": 4.6} for a in AREAS[:4]}
+    assert gas.load_manual(_manual(tmp_path, "2026-12-05", partial), today=date(2026, 12, 7)) is None
+    assert "Kauai" in capsys.readouterr().out
+
+
+def test_newer_of_manual_and_dbedt_wins():
+    manual = ({"State": {}}, "2026-12-05")
+    dbedt = ({"State": {"regular": 5.6}}, "2026-10", "https://dbedt/x.xlsx")
+    assert gas.choose_fallback(manual, dbedt)[1] == "2026-12-05"
+    assert gas.choose_fallback(({"State": {}}, "2026-09-30"), dbedt)[1] == "2026-10"
+    assert gas.choose_fallback(None, dbedt)[1] == "2026-10"
+    assert gas.choose_fallback(manual, None)[2].startswith("manual:")
+    assert gas.choose_fallback(None, None) is None
+
+
+def test_template_in_repo_is_valid_and_unused():
+    tpl = json.loads((_ROOT / "data" / "gas_manual.json").read_text())
+    assert tpl["date"] == "" and set(tpl["prices"]) == set(AREAS)

@@ -123,7 +123,9 @@ county.
 DBEDT (Honolulu, Wailuku, Hilo and Līhuʻe). Since December 2026 AAA's own page
 turns away automated requests, so we read DBEDT's monthly averages instead of a
 daily AAA snapshot. If AAA's page becomes reachable again, the updater uses it
-first.
+first. A person can also read AAA's page in a browser and enter the numbers in
+`data/gas_manual.json` (instructions are in the file); a reading at most 45 days
+old that is newer than DBEDT's latest month is used instead of DBEDT.
 
 **Source:** DBEDT Monthly Energy Data (from AAA Hawaiʻi). **Freshness:** monthly;
 DBEDT publishes a month about four weeks after it ends, so the figure is one to
