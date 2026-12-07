@@ -57,3 +57,15 @@ def test_renamed_columns_fail_loudly(monkeypatch):
     _serve(monkeypatch, '"PERIOD","REGION","TYPE","PRICE"\n"2026-08-01","Hawaii","Condo/Co-op",1\n')
     with pytest.raises(RuntimeError, match="renamed its columns"):
         redfin.download_redfin_csv("https://x/all_states.csv", {"Hawaii"})
+
+
+def test_na_price_rows_are_skipped_not_fatal(monkeypatch):
+    # Redfin prints "NA" for a month with too few sales (monthly update
+    # crashed on this 2026-10-22 and 2026-11-22).
+    _serve(monkeypatch, HEADER + "".join(
+        _row(f"2026-0{m}-01", "Hawaii", "Single Family Residential", p)
+        for m, p in ((6, 1000000), (7, 1100000), (8, '"NA"'))))
+    rows = redfin.download_redfin_csv("https://x/all_states.csv", {"Hawaii"})
+    prices = redfin.extract_hawaii_prices(rows, region_col="STATE_CODE", region_values={"HI": "State"})
+    assert prices["State"]["period"] == "2026-07-01"
+    assert prices["State"]["sfhPrice"] in (1000000, 1050000, 1100000)

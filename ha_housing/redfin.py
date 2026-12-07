@@ -99,11 +99,18 @@ def extract_hawaii_prices(rows: list[dict], region_col: str, region_values: dict
             continue
         if not price or not period:
             continue
+        # Redfin writes "NA" (and occasionally other non-numbers) for a
+        # region/month with too few sales; skip those prints rather than
+        # crash the whole monthly update (failed 2026-10-22 and 2026-11-22).
+        try:
+            price_val = int(float(price))
+        except ValueError:
+            continue
 
         filtered.append({
             "key":    region_values[region],
             "field":  PROP_TYPE_MAP[prop],
-            "price":  int(float(price)),
+            "price":  price_val,
             "period": period,
             "dur":    dur,
         })
