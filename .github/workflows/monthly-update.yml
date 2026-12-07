@@ -57,8 +57,12 @@ jobs:
       - name: Patch grocery prices
         run: python grocery-price-updater.py
 
+      # AAA answers 403 to scripted requests (runners and a home Mac alike,
+      # since 2026-12). The updater writes nothing on a failed fetch, so the
+      # dashboard keeps the last gas price; don't let it fail the whole update.
       - name: Patch gas prices
         run: python gas-price-updater.py
+        continue-on-error: true
 
       - name: Patch BLS Honolulu CPI (inflation chip + card badges)
         run: python bls-cpi-updater.py
