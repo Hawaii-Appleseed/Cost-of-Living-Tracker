@@ -10,14 +10,18 @@ Reference family (per 7 U.S.C. § 2012):
   - Male 20–50 years + Female 20–50 years
   - Two children, ages 6–8 and 9–11
 
-Data sources:
-  AK-HI PDF: https://www.fns.usda.gov/sites/default/files/resource-files/cnpp-costfood-ak-hi-<mon><yyyy>.pdf
-             (named cnpp-costfood-alaskahawaii-… before Jul 2026; we try both)
-  US48 PDF:  https://www.fns.usda.gov/sites/default/files/resource-files/cnpp-costfood-tfp-<mon><yyyy>.pdf
-  Index:     https://www.fns.usda.gov/research/cnpp/usda-food-plans/cost-food-monthly-reports
+Data sources (USDA moved CNPP from www.fns.usda.gov to www.fna.usda.gov and
+renamed the files by the Oct 2026 report; the old names are still tried):
+  AK-HI PDF: https://www.fna.usda.gov/sites/default/files/resource-files/CostofFood<Mon><yyyy>AKHI.pdf
+             (before: cnpp-costfood-ak-hi-<mon><yyyy>.pdf, cnpp-costfood-alaskahawaii-…)
+  US48 PDF:  https://www.fna.usda.gov/sites/default/files/resource-files/CostofFood<Mon><yyyy>Thrifty.pdf
+             (before: cnpp-costfood-<mon><yyyy>.pdf, cnpp-costfood-tfp-…)
+  Index:     https://www.fna.usda.gov/research/cnpp/usda-food-plans/cost-food-monthly-reports
 
-Both PDFs contain a single row shaped like:
+Both PDFs carry one reference-family row with two dollar figures, e.g.
   "... and Two Children, 6–8 and 9–11 years $1,295.20 $1,529.60"
+The Oct 2026 national PDF prints the figures between the two label lines
+instead ("Male and Female, 20–50 years $236.50 $1,024.60 and Two Children").
 
 Patch strategy: replace everything between
   /* TFP_DATA_START */ ... /* TFP_DATA_END */
@@ -52,8 +56,9 @@ DEFAULT_FILES = [
     PROJECT_ROOT / "index.html",
 ]
 
-INDEX_URL = "https://www.fns.usda.gov/research/cnpp/usda-food-plans/cost-food-monthly-reports"
-PDF_BASE = "https://www.fns.usda.gov/sites/default/files/resource-files"
+SITE = "https://www.fna.usda.gov"
+INDEX_URL = f"{SITE}/research/cnpp/usda-food-plans/cost-food-monthly-reports"
+PDF_BASE = f"{SITE}/sites/default/files/resource-files"
 
 MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
 MONTHS_LONG = ["january", "february", "march", "april", "may", "june",
@@ -63,6 +68,12 @@ MONTHS_LONG = ["january", "february", "march", "april", "may", "june",
 # Hyphen variants: U+002D (-), U+2013 (–), U+2014 (—). Comma in dollar amount optional.
 REFROW_RE = re.compile(
     r"Two\s+Children[^\$\n]*\$\s*([\d,]+\.\d{2})\s+\$\s*([\d,]+\.\d{2})",
+    re.IGNORECASE,
+)
+# Fallback: the first two dollar figures after the "Reference Family" label,
+# wherever the PDF puts them relative to the "Two Children" line.
+REFFAMILY_RE = re.compile(
+    r"Reference\s+Family[^$]{0,200}?\$\s*([\d,]+\.\d{2})\s+\$\s*([\d,]+\.\d{2})",
     re.IGNORECASE,
 )
 
@@ -323,6 +334,51 @@ def fetch_pdf_by_slug(slug_prefix: str, today: date | None = None) -> tuple[byte
     return None
 
 
+def fetch_pdf_new_style(suffix: str, today: date | None = None) -> tuple[bytes, str] | None:
+    """Walk back through recent months trying USDA's Oct-2026 file names.
+
+    suffix is 'AKHI' or 'Thrifty': CostofFood<Mon><yyyy><suffix>.pdf,
+    e.g. CostofFoodOct2026AKHI.pdf. Returns (pdf_bytes, source_url) or None.
+    """
+    if today is None:
+        today = date.today()
+    y, m = today.year, today.month
+    for _ in range(6):
+        mon_short = MONTHS[m - 1].capitalize()
+        mon_long = MONTHS_LONG[m - 1].capitalize()
+        variants = [mon_short, mon_long] + (["Sept"] if m == 9 else [])
+        for slug_mon in variants:
+            url = f"{PDF_BASE}/CostofFood{slug_mon}{y}{suffix}.pdf"
+            body = try_fetch(url)
+            if body and body[:4] == b"%PDF":
+                return body, url
+        m -= 1
+        if m == 0:
+            m = 12
+            y -= 1
+    return None
+
+
+def fetch_pdf_new_style_via_index(suffix: str) -> tuple[bytes, str] | None:
+    """Fallback for the new names: latest CostofFood<Month><yyyy><suffix>.pdf on the index."""
+    body = try_fetch(INDEX_URL)
+    if not body:
+        return None
+    html = body.decode("utf-8", errors="replace")
+    pattern = re.compile(
+        rf'href="([^"]*CostofFood([A-Za-z]+)(20\d{{2}}){re.escape(suffix)}\.pdf)"', re.IGNORECASE)
+    found = []
+    for href, mon, yr in pattern.findall(html):
+        mo = next((i + 1 for i, n in enumerate(MONTHS) if mon.lower().startswith(n)), 0)
+        found.append(((int(yr), mo), href))
+    for _, href in sorted(found, reverse=True):
+        url = href if href.startswith("http") else f"{SITE}{href}"
+        got = try_fetch(url)
+        if got and got[:4] == b"%PDF":
+            return got, url
+    return None
+
+
 def fetch_pdf_via_index(slug_prefix: str) -> tuple[bytes, str] | None:
     """Fallback: scrape the CNPP index page for the latest matching PDF href."""
     body = try_fetch(INDEX_URL)
@@ -352,15 +408,15 @@ def fetch_pdf_via_index(slug_prefix: str) -> tuple[bytes, str] | None:
         return (yr, mo)
     hrefs.sort(key=score, reverse=True)
     for href in hrefs:
-        url = href if href.startswith("http") else f"https://www.fns.usda.gov{href}"
+        url = href if href.startswith("http") else f"{SITE}{href}"
         body = try_fetch(url)
         if body:
             return body, url
     return None
 
 
-def fetch_pdf(slug_prefixes: str | list[str]) -> tuple[bytes, str] | None:
-    """Try date-walked slugs first, then fall back to index scrape.
+def fetch_pdf(slug_prefixes: str | list[str], new_suffix: str | None = None) -> tuple[bytes, str] | None:
+    """Try the current file name (new_suffix), then the old slugs, then the index.
 
     Accepts one slug prefix or several — USDA has renamed these files
     before (alaskahawaii → ak-hi, Jul 2026), so callers pass every name
@@ -368,6 +424,10 @@ def fetch_pdf(slug_prefixes: str | list[str]) -> tuple[bytes, str] | None:
     """
     if isinstance(slug_prefixes, str):
         slug_prefixes = [slug_prefixes]
+    if new_suffix:
+        result = fetch_pdf_new_style(new_suffix) or fetch_pdf_new_style_via_index(new_suffix)
+        if result:
+            return result
     for prefix in slug_prefixes:
         result = fetch_pdf_by_slug(prefix)
         if result:
@@ -391,7 +451,7 @@ def parse_values(text: str) -> tuple[float, float] | None:
     AK-HI PDF has two columns: (Anchorage, Hawaii).
     National PDF has two columns: (Weekly, Monthly).
     """
-    m = REFROW_RE.search(text)
+    m = REFROW_RE.search(text) or REFFAMILY_RE.search(text)
     if not m:
         return None
     try:
@@ -503,7 +563,7 @@ def main() -> int:
             pdf_bytes = Path(args.pdf).read_bytes()
             ak_hi_url = f"file://{args.pdf}"
         else:
-            got = fetch_pdf(["cnpp-costfood-ak-hi", "cnpp-costfood-alaskahawaii"])
+            got = fetch_pdf(["cnpp-costfood-ak-hi", "cnpp-costfood-alaskahawaii"], new_suffix="AKHI")
             if not got:
                 raise RuntimeError("could not fetch AK-HI PDF (tried slug variants + index fallback)")
             pdf_bytes, ak_hi_url = got
@@ -526,7 +586,7 @@ def main() -> int:
         else:
             # USDA dropped "-tfp" from the national file's name by Jul 2026
             # (cnpp-costfood-july2026.pdf); the old name now 404s.
-            got = fetch_pdf(["cnpp-costfood", "cnpp-costfood-tfp"])
+            got = fetch_pdf(["cnpp-costfood", "cnpp-costfood-tfp"], new_suffix="Thrifty")
             if not got:
                 raise RuntimeError("could not fetch national PDF")
             pdf_bytes2, us_url = got

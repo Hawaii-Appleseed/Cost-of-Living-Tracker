@@ -3538,7 +3538,7 @@
     <div class="metrics-container" style="margin-top:22px;">
       <div class="metrics-container-title" id="goods-gas-title">Gas &middot; {{county}}</div>
       <div class="housing-pair-grid" id="goods-gas-pair-grid" style="grid-template-columns:1fr;"></div>
-      <div class="affordability-note">Gas is current <span class="gloss" data-gloss="AAA">AAA</span> Hawaiʻi regular unleaded average, scraped monthly.</div>
+      <div class="affordability-note">Gas is the <span class="gloss" data-gloss="AAA">AAA</span> Hawaiʻi regular unleaded average for the latest month DBEDT has published.</div>
     </div>
 
     <div class="card" style="margin-top:22px;">
@@ -4259,7 +4259,7 @@ function renderGoodsPane() {
       <div class="mcard-v2 mcard-v2--gas">
         <div class="mcard-v2-header">
           <span class="mcard-v2-title">Gas &middot; regular <span class="gloss" data-gloss="gasSource" tabindex="0" role="button" aria-label="About this figure" style="font-size:16px;font-weight:400;opacity:0.6;cursor:pointer;">ⓘ</span></span>
-          <span class="mcard-v2-date" id="goods-gas-date">${formatMonth(gas.asOf)} <span class="period-tag period-tag--live">live</span></span>
+          <span class="mcard-v2-date" id="goods-gas-date">${formatMonth(gas.asOf)}</span>
         </div>
         <div class="mcard-v2-price">$${gas.regular.toFixed(2)}</div>
         <div class="mcard-v2-idx-row">
@@ -4588,7 +4588,7 @@ const GLOSSARY = {
   TFP:        { term: "Thrifty Food Plan",
                 def:  "USDA-calibrated minimum-cost food budget for a reference family of four (two adults 20&ndash;50, two children 6&ndash;8 and 9&ndash;11). The Alaska&ndash;Hawaii supplement reflects higher island food prices.",
                 source: "USDA CNPP Alaska–Hawaii TFP",
-                href:   "https://www.fns.usda.gov/cnpp/usda-food-plans-cost-food-reports-monthly-reports" },
+                href:   "https://www.fna.usda.gov/research/cnpp/usda-food-plans/cost-food-monthly-reports" },
   ACS:        { term: "American Community Survey",
                 def:  "Census Bureau's rolling 5-year household survey. Used here for median contract rent by county (table B25058).",
                 source: "Census ACS",
@@ -4597,11 +4597,11 @@ const GLOSSARY = {
                 def:  "Federal agency that publishes Area Median Income (AMI) and Fair Market Rent (FMR) limits used for affordability programs.",
                 source: "HUD Income Limits",
                 href:   "https://www.huduser.gov/portal/datasets/il.html" },
-  HHFDC:      { term: "Hawai‘i Housing Finance &amp; Development Corporation",
+  HHFDC:      { term: "Hawaiʻi Housing Finance &amp; Development Corporation",
                 def:  "State agency that republishes HUD income limits tailored to each Hawaiʻi county for use in affordable housing programs.",
                 source: "HHFDC",
                 href:   "https://dbedt.hawaii.gov/hhfdc/" },
-  DBEDT:      { term: "Hawai‘i Dept. of Business, Economic Development &amp; Tourism",
+  DBEDT:      { term: "Hawaiʻi Dept. of Business, Economic Development &amp; Tourism",
                 def:  "Publishes the Quarterly Statistical and Economic Report (QSER) — the source for county-level construction authorization totals.",
                 source: "DBEDT QSER",
                 href:   "https://dbedt.hawaii.gov/economic/qser/" },
@@ -4616,19 +4616,19 @@ const GLOSSARY = {
   GET:        { term: "General Excise Tax",
                 def:  "Hawaiʻi's 4.5% broad-based transaction tax (4% state + 0.5% Honolulu surcharge). Applied to groceries at the register — unlike most U.S. states, which exempt food." },
   AAA:        { term: "American Automobile Association",
-                def:  "Publishes the daily statewide average gas price for Hawai‘i — the source used for the gas KPI.",
-                source: "AAA Hawai‘i Gas Prices",
+                def:  "Publishes daily gas prices for Hawaiʻi. DBEDT averages them by month and island; those monthly averages feed the gas KPI.",
+                source: "AAA Hawaiʻi Gas Prices",
                 href:   "https://gasprices.aaa.com/?state=HI" },
   CNPP:       { term: "USDA Center for Nutrition Policy and Promotion",
                 def:  "The office within USDA that calibrates the Thrifty Food Plan and publishes monthly cost reports.",
                 source: "USDA CNPP",
-                href:   "https://www.fns.usda.gov/cnpp" },
+                href:   "https://www.fna.usda.gov/cnpp" },
   RLB:        { term: "Rider Levett Bucknall",
                 def:  "International construction consultancy. Their Quarterly Construction Cost Report indexes Honolulu building costs against other U.S. cities.",
                 source: "RLB Quarterly Cost Report",
                 href:   "https://www.rlb.com/americas/insight/quarterly-construction-cost-report/" },
   UHERO:      { term: "UH Economic Research Organization",
-                def:  "University of Hawai‘i research center. Publishes the annual Hawai‘i Housing Factbook — the benchmark for state housing trends.",
+                def:  "University of Hawaiʻi research center. Publishes the annual Hawaiʻi Housing Factbook — the benchmark for state housing trends.",
                 source: "UHERO",
                 href:   "https://uhero.hawaii.edu/" },
   PMMS:       { term: "Primary Mortgage Market Survey",
@@ -4685,7 +4685,7 @@ const GLOSSARY = {
     term: "Thrifty Food Plan",
     def:  "USDA's minimum-cost reference food budget for a family of four. The Alaska–Hawaii monthly supplement is used here; Hawaiʻi values run ~1.5× the 48-state average.",
     source: "USDA CNPP Alaska–Hawaii TFP",
-    href:   "https://www.fns.usda.gov/cnpp/usda-food-plans-cost-food-reports-monthly-reports" },
+    href:   "https://www.fna.usda.gov/research/cnpp/usda-food-plans/cost-food-monthly-reports" },
   gasolineCpi: {
     term: "Gasoline CPI (Honolulu)",
     def:  "Honolulu price index for gasoline — BLS series CUURS49ASETB01 (motor fuel only). Does not include electricity, natural gas, or other home energy. YoY = change vs. the same month last year.",
@@ -4698,14 +4698,14 @@ const GLOSSARY = {
     href:   "https://www.clevelandfed.org/publications/working-paper/2023/wp-2238r-disentangling-rent-index-differences" },
   gasSource: {
     term: "Regular unleaded gas price",
-    def:  "County-level average price for regular unleaded gasoline, scraped monthly from AAA Hawaiʻi. Reflects pump prices across Oʻahu, Maui, Hawaiʻi Island, and Kauaʻi — not adjusted for brand or station type. MoM and YoY changes are dollar differences, not percentages.",
-    source: "AAA Hawaiʻi Gas Prices",
-    href:   "https://gasprices.aaa.com/?state=HI" },
+    def:  "County-level monthly average price for regular unleaded gasoline: AAA Hawaiʻi's daily prices, averaged by DBEDT (Honolulu, Wailuku, Hilo and Līhuʻe). Not adjusted for brand or station type. MoM and YoY changes are dollar differences, not percentages.",
+    source: "DBEDT Monthly Energy Data (from AAA Hawaiʻi)",
+    href:   "https://dbedt.hawaii.gov/economic/energy-trends-2/" },
   groceryMonthly: {
     term: "Monthly grocery cost",
     def:  "Anchored to the USDA Thrifty Food Plan (TFP) for Hawaiʻi — the federally calibrated minimum-cost food budget for a reference family of four (two adults 20–50, two children 6–11). County variation is applied via our priced staple basket index (Honolulu = 100). The TFP is built from BLS Urban Hawaiʻi food-at-home CPI, which already includes sales and excise taxes — so Hawaiʻi's 4.5% GET is already reflected; no separate tax multiplier is applied.",
     source: "USDA CNPP Alaska–Hawaii TFP",
-    href:   "https://www.fns.usda.gov/cnpp/usda-food-plans-cost-food-reports-monthly-reports" },
+    href:   "https://www.fna.usda.gov/research/cnpp/usda-food-plans/cost-food-monthly-reports" },
 };
 
 function initGlossary() {

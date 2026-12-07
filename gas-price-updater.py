@@ -2,8 +2,19 @@
 """
 gas-price-updater.py
 --------------------
-Scrapes current Hawaii gas prices from https://gasprices.aaa.com/?state=HI
-and patches the gasData block in both squarespace-single-file.html and index.html.
+Patches the gasData block in both squarespace-single-file.html and index.html
+with Hawaiʻi gas prices, from one of two sources:
+
+1. AAA Hawaiʻi (https://gasprices.aaa.com/?state=HI): the day's prices. Since
+   Dec 2026 AAA puts a Cloudflare bot challenge in front of the page and
+   answers 403 to scripted requests, so this normally fails; it is still tried
+   first so the dashboard goes back to daily figures if access returns. Do
+   not try to get around the challenge.
+2. Hawaiʻi DBEDT Monthly Energy Data (Monthly_Energy_Data.xlsx, linked from
+   https://dbedt.hawaii.gov/economic/energy-trends-2/): DBEDT's monthly
+   averages of AAA's daily prices, per island, every grade. Same five areas:
+   State, Oʻahu (Honolulu), Maui (Wailuku), Hawaiʻi (Hilo), Kauaʻi (Līhuʻe).
+   Published about four weeks after the month ends. asOf is then "YYYY-MM".
 
 Also appends a snapshot row to data/gas_prices_history.csv for time-series tracking.
 
@@ -36,10 +47,11 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(PROJECT_ROOT))
 from ha_common.html_patcher import patch_html_files  # noqa: E402
-from ha_common.http_client import fetch_text  # noqa: E402
+from ha_common.http_client import fetch_bytes, fetch_text  # noqa: E402
 from ha_common.js_lit import js_lit as _js_lit  # noqa: E402
 from ha_common.sanity import GAS_BOUNDS, scan_record  # noqa: E402
 SOURCE_URL   = "https://gasprices.aaa.com/?state=HI"
+DBEDT_PAGE   = "https://dbedt.hawaii.gov/economic/energy-trends-2/"
 HISTORY_CSV  = PROJECT_ROOT / "data" / "gas_prices_history.csv"
 
 DEFAULT_FILES = [
@@ -195,9 +207,105 @@ def parse_aaa_page(html: str) -> dict:
 
 
 # ------------------------------------------------------------------
+# DBEDT fallback (monthly averages of AAA's daily prices)
+# ------------------------------------------------------------------
+# workbook sheet → dashboard county key
+DBEDT_SHEETS = {"State": "State", "Oahu": "Honolulu", "Maui": "Maui",
+                "Hawaii": "Hawaii", "Kauai": "Kauai"}
+# normalised row label → grade. The State sheet also carries national rows
+# ("Gasoline - Regular, National"), which _norm_label leaves unmatched.
+DBEDT_GRADES = {"gasoline-regular": "regular", "gasoline-midgrade": "mid_grade",
+                "gasoline-premium": "premium", "diesel": "diesel"}
+DBEDT_XLSX_RE = re.compile(r'href="([^"]*Monthly_Energy_Data[^"]*\.xlsx)"', re.I)
+
+
+def _norm_label(label: str) -> str:
+    s = re.sub(r"\s+", "", str(label or "")).lower()
+    s = s.removesuffix(",state")
+    return s
+
+
+def find_dbedt_xlsx_url(page_html: str) -> str | None:
+    """The workbook sits in a dated upload folder (/files/2026/11/…), so read
+    its current link from the DBEDT page rather than building the URL."""
+    m = DBEDT_XLSX_RE.search(page_html)
+    if not m:
+        return None
+    href = m.group(1)
+    return href if href.startswith("http") else "https://dbedt.hawaii.gov" + href
+
+
+def parse_dbedt_workbook(xlsx_bytes: bytes) -> tuple[dict, str]:
+    """Return (data, "YYYY-MM") for the newest month every area has a regular price for.
+
+    data has the same shape parse_aaa_page returns, so the rest of the
+    pipeline (sanity check, history CSV, HTML block) is unchanged.
+    """
+    import io
+    import openpyxl
+
+    wb = openpyxl.load_workbook(io.BytesIO(xlsx_bytes), read_only=True, data_only=True)
+    series: dict[str, dict[str, dict[str, float]]] = {}
+    for sheet, county in DBEDT_SHEETS.items():
+        if sheet not in wb.sheetnames:
+            raise ValueError(f"DBEDT workbook has no '{sheet}' sheet")
+        rows = list(wb[sheet].iter_rows(values_only=True))
+        hdr_i = next((i for i, r in enumerate(rows) if "Series" in r), None)
+        if hdr_i is None:
+            raise ValueError(f"DBEDT '{sheet}' sheet: no 'Series' header row")
+        hdr = rows[hdr_i]
+        label_col = hdr.index("Series")
+        months = {j: v.strftime("%Y-%m") for j, v in enumerate(hdr) if hasattr(v, "strftime")}
+        grades: dict[str, dict[str, float]] = {}
+        for r in rows[hdr_i + 1:]:
+            grade = DBEDT_GRADES.get(_norm_label(r[label_col]))
+            unit = str(r[label_col + 1] or "") if label_col + 1 < len(r) else ""
+            if not grade or grade in grades or "gallon" not in unit.lower():
+                continue
+            grades[grade] = {months[j]: float(r[j]) for j in months
+                             if j < len(r) and isinstance(r[j], (int, float))}
+        series[county] = grades
+
+    with_regular = [set(g.get("regular", {})) for g in series.values()]
+    common = set.intersection(*with_regular) if with_regular else set()
+    if not common:
+        raise ValueError("DBEDT workbook: no month with a regular price for every area")
+    latest = max(common)
+    y, m = int(latest[:4]), int(latest[5:])
+    prev = f"{y - 1}-12" if m == 1 else f"{y}-{m - 1:02d}"
+    year_ago = f"{y - 1}-{m:02d}"
+
+    def snap(grades: dict, month: str) -> dict | None:
+        vals = {g: round(grades.get(g, {}).get(month), 3) if month in grades.get(g, {}) else None
+                for g in ("regular", "mid_grade", "premium", "diesel")}
+        return vals if vals["regular"] is not None else None
+
+    data: dict = {}
+    for county, grades in series.items():
+        cur, mo, yr = snap(grades, latest), snap(grades, prev), snap(grades, year_ago)
+        data[county] = {
+            **cur,
+            "mom_change": round(cur["regular"] - mo["regular"], 3) if mo else 0.0,
+            "yoy_change": round(cur["regular"] - yr["regular"], 3) if yr else 0.0,
+            "all_grades": {"current": cur, "month_ago": mo, "year_ago": yr},
+        }
+    return data, latest
+
+
+def fetch_dbedt() -> tuple[dict, str, str]:
+    """Return (data, "YYYY-MM", workbook_url) from DBEDT's Monthly Energy Data."""
+    page = fetch_text(DBEDT_PAGE, headers={"User-Agent": UA}, timeout=30)
+    url = find_dbedt_xlsx_url(page)
+    if not url:
+        raise ValueError(f"no Monthly_Energy_Data.xlsx link on {DBEDT_PAGE}")
+    data, month = parse_dbedt_workbook(fetch_bytes(url, headers={"User-Agent": UA}, timeout=60))
+    return data, month, url
+
+
+# ------------------------------------------------------------------
 # History CSV
 # ------------------------------------------------------------------
-def append_history(data: dict, fetched_at: str) -> None:
+def append_history(data: dict, fetched_at: str, source_url: str = SOURCE_URL) -> None:
     HISTORY_CSV.parent.mkdir(parents=True, exist_ok=True)
     new_file = not HISTORY_CSV.exists()
     today = date.today().isoformat()
@@ -218,7 +326,7 @@ def append_history(data: dict, fetched_at: str) -> None:
                 "diesel":      cur.get("diesel", ""),
                 "mom_change":  vals.get("mom_change", ""),
                 "yoy_change":  vals.get("yoy_change", ""),
-                "source_url":  SOURCE_URL,
+                "source_url":  source_url,
                 "fetched_at":  fetched_at,
             })
 
@@ -258,16 +366,23 @@ def main() -> int:
     file_arg = sys.argv[sys.argv.index("--file") + 1] if "--file" in sys.argv else None
     files: list[Path] = [Path(file_arg)] if file_arg else DEFAULT_FILES
 
-    print(f"Fetching Hawaii gas prices from AAA…")
-    try:
-        html = fetch_html(SOURCE_URL)
-    except Exception as exc:
-        print(f"  ERROR fetching {SOURCE_URL}: {exc}", file=sys.stderr)
-        return 1
-
-    data = parse_aaa_page(html)
     fetched_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    data: dict = {}
+    source_url = SOURCE_URL
     as_of = date.today().isoformat()
+
+    print("Fetching Hawaii gas prices from AAA…")
+    try:
+        data = parse_aaa_page(fetch_html(SOURCE_URL))
+    except Exception as exc:
+        print(f"  AAA unavailable ({exc}); falling back to DBEDT monthly averages.")
+    if not data:
+        try:
+            data, as_of, source_url = fetch_dbedt()
+            print(f"  DBEDT Monthly Energy Data, {as_of}: {source_url}")
+        except Exception as exc:
+            print(f"  ERROR fetching DBEDT gas prices: {exc}", file=sys.stderr)
+            return 1
 
     if not data:
         print("  ERROR: no price data extracted — page structure may have changed.", file=sys.stderr)
@@ -280,7 +395,7 @@ def main() -> int:
     for cty in ("State", "Honolulu", "Maui", "Hawaii", "Kauai"):
         d = data.get(cty)
         if not d or d.get("regular") is None:
-            problems.append(f"gas.{cty}: no regular price parsed — AAA page structure may have changed")
+            problems.append(f"gas.{cty}: no regular price parsed — source layout may have changed")
         else:
             problems += scan_record(f"gas.{cty}", d, GAS_BOUNDS)
     if problems:
@@ -305,7 +420,7 @@ def main() -> int:
         return 0
 
     # Append to history
-    append_history(data, fetched_at)
+    append_history(data, fetched_at, source_url)
     print(f"  History appended → {HISTORY_CSV.relative_to(PROJECT_ROOT)}")
 
     # Patch HTML files

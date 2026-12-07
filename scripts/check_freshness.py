@@ -54,7 +54,7 @@ GENERATED_AT_BUDGET_MONTHS = 1
 # HTML-inlined blocks (these updaters don't write to dashboard.json), each
 # checked against the wall clock: (marker tag, period field regex, budget).
 HTML_BLOCK_BUDGETS = {
-    "gas":     ("GAS_DATA",     r'asOf:\s*"(\d{4}-\d{2})',         2),  # AAA daily snapshot, captured monthly
+    "gas":     ("GAS_DATA",     r'asOf:\s*"(\d{4}-\d{2})',         2),  # DBEDT monthly avg of AAA (~1-2 mo lag); AAA snapshot if reachable
     "grocery": ("GROCERY_DATA", r'lastUpdated:\s*"(\d{4}-\d{2})',  2),  # monthly CPI-adjust of baseline
     "cpi":     ("CPI_DATA",     r'latestPeriod:\s*"(\d{4}-\d{2})', 4),  # BLS Honolulu CPI: bimonthly + lag
     "tfp":     ("TFP_DATA",     r'latestPeriod:\s*"(\d{4}-\d{2})', 4),  # USDA TFP release, CPI-projected forward

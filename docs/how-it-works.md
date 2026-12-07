@@ -119,9 +119,15 @@ food prices. **Freshness:** monthly (projected forward between USDA releases).
 **The headline:** the average price of a gallon of regular unleaded in each
 county.
 
-**How we build it:** scraped from AAA Hawaiʻi's daily price averages.
+**How we build it:** AAA Hawaiʻi's daily prices, averaged by month and island by
+DBEDT (Honolulu, Wailuku, Hilo and Līhuʻe). Since December 2026 AAA's own page
+turns away automated requests, so we read DBEDT's monthly averages instead of a
+daily AAA snapshot. If AAA's page becomes reachable again, the updater uses it
+first.
 
-**Source:** AAA Hawaiʻi. **Freshness:** updated monthly from a daily snapshot.
+**Source:** DBEDT Monthly Energy Data (from AAA Hawaiʻi). **Freshness:** monthly;
+DBEDT publishes a month about four weeks after it ends, so the figure is one to
+two months old.
 
 ---
 
